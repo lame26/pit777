@@ -64,13 +64,19 @@ export interface OneStoreBootCallbacks {
 }
 
 let bootPromise: Promise<boolean> | null = null;
+let sdkInstance: OneStoreSDK | null = null;
 let sdkSupported = false;
 let initInfo: OneStoreInitInfo | null = null;
 
 function getSdk(): OneStoreSDK | null {
+  if (sdkInstance) return sdkInstance;
   if (typeof window === 'undefined') return null;
   const sdk = (window as unknown as { ONEstoreH5?: OneStoreSDK }).ONEstoreH5;
-  return sdk && typeof sdk.initializeAsync === 'function' ? sdk : null;
+  if (sdk && typeof sdk.initializeAsync === 'function') {
+    sdkInstance = sdk;
+    return sdk;
+  }
+  return null;
 }
 
 export function isOneStoreRewardedAvailable(): boolean {
@@ -100,14 +106,15 @@ async function loadSdkInstance(): Promise<OneStoreSDK | null> {
       createSDK?: () => OneStoreSDK;
     };
     if (typeof mod?.createSDK === 'function') {
+      // Do NOT reassign window.ONEstoreH5 — the SDK defines it with writable: false!
       const sdk = mod.createSDK();
-      (window as unknown as { ONEstoreH5?: OneStoreSDK }).ONEstoreH5 = sdk;
+      sdkInstance = sdk;
       return sdk;
     }
   } catch {
     // Offline or blocked CDN (e.g., local/Toss WebView without ONE store host)
   }
-  return null;
+  return getSdk();
 }
 
 export function initOneStoreSDK(callbacks: OneStoreBootCallbacks): Promise<boolean> {
